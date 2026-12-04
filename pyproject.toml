@@ -1,0 +1,36 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "agent-rr"
+version = "0.1.0"
+description = "rr for AI agents: diagnose failed agent sessions and fork-replay them from any checkpoint"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "aspldog" }]
+keywords = ["ai-agents", "observability", "debugging", "claude-code", "tracing", "replay"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "License :: OSI Approved :: MIT License",
+    "Topic :: Software Development :: Debuggers",
+]
+dependencies = [
+    "typer>=0.12",
+    "pydantic>=2.6",
+    "httpx>=0.27",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "ruff>=0.6"]
+
+[project.scripts]
+agent-rr = "agent_rr.cli:app"
+
+[project.urls]
+Homepage = "https://github.com/aspldog/agent-rr"
+Repository = "https://github.com/aspldog/agent-rr"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/agent_rr"]

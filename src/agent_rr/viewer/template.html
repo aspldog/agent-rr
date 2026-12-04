@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>agent-rr trace viewer</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+         font-size: 13px; margin: 0; padding: 16px; }
+  h1 { font-size: 16px; margin: 0 0 4px; }
+  .stats { opacity: .75; margin-bottom: 16px; }
+  .panel { border: 1px solid #8884; border-radius: 8px; padding: 12px; margin-bottom: 16px; }
+  .finding { padding: 6px 8px; border-radius: 6px; margin: 4px 0; cursor: pointer; }
+  .finding.critical { background: #e5484d22; border-left: 3px solid #e5484d; }
+  .finding.warning { background: #f7b83f22; border-left: 3px solid #f7b83f; }
+  .finding.info { background: #3f9ff822; border-left: 3px solid #3f9ff8; }
+  .event { display: flex; gap: 8px; padding: 6px 8px; border-bottom: 1px solid #8883; cursor: pointer; }
+  .event:hover { background: #8881; }
+  .event.flagged { background: #e5484d18; }
+  .seq { width: 40px; opacity: .6; }
+  .kind { width: 90px; }
+  .kind.llm_call { color: #7c6ef0; }
+  .kind.tool_call { color: #2ba4a8; }
+  .kind.user_prompt { color: #d06ab8; }
+  .status-error { color: #e5484d; }
+  .bar { height: 8px; border-radius: 4px; background: #2ba4a8; margin-top: 4px; }
+  .detail { white-space: pre-wrap; padding: 8px; margin: 4px 0 8px; border-radius: 6px; background: #8881; display: none; }
+  .tokens { opacity: .6; margin-left: auto; }
+  .badge { font-size: 11px; padding: 1px 6px; border-radius: 8px; background: #8883; }
+</style>
+</head>
+<body>
+<h1>agent-rr trace viewer</h1>
+<div class="stats" id="stats"></div>
+<div class="panel"><h1>diagnosis</h1><div id="findings"></div></div>
+<div class="panel"><h1>timeline</h1><div id="timeline"></div></div>
+<script>
+const DATA = JSON.parse(document.getElementById("data").textContent);
+const flagged = new Set();
+for (const f of DATA.findings) for (const s of (f.event_seqs||[])) flagged.add(s);
+
+document.getElementById("stats").textContent =
+  `source: ${DATA.source} | events: ${DATA.stats.events} | llm: ${DATA.stats.llm_calls}` +
+  ` | tools: ${DATA.stats.tool_calls} | tokens: ${DATA.stats.total_tokens.toLocaleString()}` +
+  (DATA.stats.cost_usd ? ` | est. cost: $${DATA.stats.cost_usd}` : "");
+
+const findingsEl = document.getElementById("findings");
+if (!DATA.findings.length) findingsEl.textContent = "no failure patterns detected.";
+for (const f of DATA.findings) {
+  const div = document.createElement("div");
+  div.className = "finding " + f.severity;
+  div.innerHTML = `<b>${f.title}</b><br>${f.detail}`;
+  div.onclick = () => { const el = document.getElementById("ev-" + (f.event_seqs||[])[0]); if (el) el.scrollIntoView({behavior:"smooth", block:"center"}); };
+  findingsEl.appendChild(div);
+}
+
+const maxDur = Math.max(1, ...DATA.events.map(e => e.duration_ms || 0));
+const tl = document.getElementById("timeline");
+for (const e of DATA.events) {
+  const row = document.createElement("div");
+  row.className = "event" + (flagged.has(e.seq) ? " flagged" : "");
+  row.id = "ev-" + e.seq;
+  const w = e.duration_ms ? Math.max(4, (e.duration_ms / maxDur) * 120) : 4;
+  row.innerHTML =
+    `<span class="seq">#${e.seq}</span>` +
+    `<span class="kind ${e.kind}">${e.kind}</span>` +
+    `<span class="${e.status==="error"?"status-error":""}">${escapeHtml(e.name||"")}</span>` +
+    `<span class="badge">${e.duration_ms ? Math.round(e.duration_ms)+"ms" : "-"}</span>` +
+    `<span class="tokens">${e.input_tokens+e.output_tokens ? (e.input_tokens+e.output_tokens)+" tok" : ""}</span>` +
+    `<span class="bar" style="width:${w}px"></span>`;
+  const detail = document.createElement("div");
+  detail.className = "detail";
+  detail.textContent =
+    (e.input_text ? "input:\n" + e.input_text + "\n\n" : "") +
+    (e.output_text ? "output:\n" + e.output_text + "\n\n" : "") +
+    (Object.keys(e.tool_args||{}).length ? "args:\n" + JSON.stringify(e.tool_args, null, 2) + "\n\n" : "") +
+    (e.tool_result ? "result:\n" + e.tool_result : "");
+  row.onclick = () => { detail.style.display = detail.style.display === "block" ? "none" : "block"; };
+  tl.appendChild(row);
+  tl.appendChild(detail);
+}
+function escapeHtml(s){ return s.replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;"}[c])); }
+</script>
+<script id="data" type="application/json">__AGENT_RR_DATA__</script>
+</body>
+</html>
